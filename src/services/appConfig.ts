@@ -176,11 +176,12 @@ export async function probeBackend(url: string): Promise<ProbeResult> {
   }
 }
 
-export async function probeScraper(url: string, apiSecret: string): Promise<ProbeResult> {
+export async function probeScraper(url: string): Promise<ProbeResult> {
   const u = normalizeUrl(url);
   const t0 = performance.now();
   try {
-    const res = await _fetchTimeout(`${u}/scheduler/config`, 10000, { headers: { Authorization: apiSecret } });
+    // 🛰️ /scheduler/status — قراءة عامة (GET) تشير إلى أن خدمة السكرابر حيّة
+    const res = await _fetchTimeout(`${u}/scheduler/status`, 10000);
     const ms = Math.round(performance.now() - t0);
     return res.ok
       ? { ok: true, status: res.status, ms, message: `السكرابر يستجيب ✓ (${ms}ms)` }

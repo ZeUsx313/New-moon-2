@@ -755,10 +755,14 @@ export function AutoImportPage() {
 
   const fetchScheduler = useCallback(async () => {
     try {
-      const res = await fetch(`${scraperSchedulerUrl()}/config`, { headers: { Authorization: API_SECRET } });
+      // 🛰️ السكرابر الحالي: القراءة عبر GET /scheduler/status (active + interval_seconds)
+      const res = await fetch(`${scraperSchedulerUrl()}/status`);
       if (res.ok) {
         const data = await res.json();
-        setScheduler({ enabled: !!data.enabled, interval: data.intervalMinutes || data.interval || 60 });
+        setScheduler({
+          enabled: !!data.active,
+          interval: Math.max(10, Math.round((Number(data.interval_seconds) || 86400) / 60)),
+        });
       }
     } catch { /* صامت */ }
   }, []);
@@ -809,7 +813,8 @@ export function AutoImportPage() {
       await fetch(`${scraperSchedulerUrl()}/config`, {
         method: 'POST',
         headers: { Authorization: API_SECRET, 'Content-Type': 'application/json' },
-        body: JSON.stringify({ enabled: next.enabled, intervalMinutes: next.interval }),
+        // 🛰️ السكرابر الحالي يتوقع: {active, interval بالثواني, adminEmail}
+        body: JSON.stringify({ active: next.enabled, interval: Math.max(10, next.interval) * 60, adminEmail: 'dashboard-admin' }),
       });
       toast.success('حُفظ إعداد الجدولة');
     } catch { toast.error('فشل حفظ الجدولة'); }
@@ -990,7 +995,7 @@ export function LinksSettingsPage() {
 
   const testScraper = async () => {
     setTesting('scraper');
-    const r = await probeScraper(scraperUrl, API_SECRET);
+    const r = await probeScraper(scraperUrl);
     setProbe((p) => ({ ...p, scraper: r }));
     setTesting(null);
   };
