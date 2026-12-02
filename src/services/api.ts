@@ -1,16 +1,15 @@
 /**
  * Central API configuration. All services go through src/lib/http.ts which
  * adds auth, timeouts, retries and safe JSON parsing on top of this.
+ *
+ * 🔗 الروابط ديناميكية الآن: يديرها المشرف من «لوحة التحكم → إعدادات الروابط»
+ * (src/services/appConfig.ts). القيمة تتحدث عند الإقلاع من public/app-config.json
+ * وعند تعديل المشرف — دون الحاجة لإعادة بناء الموقع.
  */
-const getApiBaseUrl = () => {
-  const envUrl = import.meta.env.VITE_API_URL;
-  if (envUrl && envUrl !== 'undefined' && envUrl !== '') {
-    return envUrl;
-  }
-  return 'https://c-floww-production.up.railway.app';
-};
+import { getApiBaseUrl, onLinksChange } from './appConfig';
 
-export const API_BASE_URL = getApiBaseUrl();
+/** رابط الخادم الحالي (ربط حيّ — يتحدث تلقائياً عند تغيير الإعدادات) */
+export let API_BASE_URL = getApiBaseUrl();
 
 export const api = {
   baseUrl: API_BASE_URL,
@@ -22,3 +21,9 @@ export const api = {
     return token ? { Authorization: `Bearer ${token}` } : {};
   },
 };
+
+// 🔗 عند تغيير رابط الخادم (إقلاع/تعديل المشرف) تُبنى كل الطلبات الجديدة عليه تلقائياً
+onLinksChange(() => {
+  API_BASE_URL = getApiBaseUrl();
+  api.baseUrl = API_BASE_URL;
+});

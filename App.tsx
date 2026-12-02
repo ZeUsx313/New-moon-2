@@ -61,6 +61,7 @@ const TitleGenSettingsPage = lazy(() => import('./src/screens/dashboard/TitleGen
 const TitleGenDetailPage = lazy(() => import('./src/screens/dashboard/TitleGenPages').then((m) => ({ default: m.TitleGenDetailPage })));
 const TitleFixerSelectPage = lazy(() => import('./src/screens/dashboard/TitleGenPages').then((m) => ({ default: m.TitleFixerSelectPage })));
 const TitleFixerDetailPage = lazy(() => import('./src/screens/dashboard/TitleGenPages').then((m) => ({ default: m.TitleFixerDetailPage })));
+const LinksSettingsPage = lazy(() => import('./src/screens/dashboard/AdminPages').then((m) => ({ default: m.LinksSettingsPage })));
 const AutoImportPage = lazy(() => import('./src/screens/dashboard/AdminPages').then((m) => ({ default: m.AutoImportPage })));
 const ScraperKeysPage = lazy(() => import('./src/screens/dashboard/AdminPages').then((m) => ({ default: m.ScraperKeysPage })));
 const UsersPage = lazy(() => import('./src/screens/dashboard/AdminPages').then((m) => ({ default: m.UsersPage })));
@@ -181,6 +182,7 @@ function Layout() {
               <Route path="title-generator/jobs/:jobId" element={<TitleGenDetailPage />} />
               <Route path="title-fixer" element={<TitleFixerSelectPage />} />
               <Route path="title-fixer/jobs/:jobId" element={<TitleFixerDetailPage />} />
+              <Route path="links-settings" element={<LinksSettingsPage />} />
               <Route path="auto-import" element={<AutoImportPage />} />
               <Route path="scraper-keys" element={<ScraperKeysPage />} />
               <Route path="users" element={<UsersPage />} />

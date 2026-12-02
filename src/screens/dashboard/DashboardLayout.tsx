@@ -15,6 +15,7 @@ import {
   PlusSquare, FileEdit, Layers, UploadCloud, BookMarked, Cpu, Database,
   FileText, ListTree, Bot, WrenchIcon, DownloadCloud, KeyRound, Tags,
   ScrollText, BarChart3, ShieldAlert, Eraser, Copyright, LayoutDashboard, ShieldCheck, Zap,
+  Link2,
 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import Header from '../../components/Header';
@@ -56,6 +57,7 @@ const SECTIONS: SideSection[] = [
       { to: '/dashboard/metadata-jobs', label: 'مهام تعريب البيانات', Icon: Database },
       { to: '/dashboard/title-generator', label: 'مولد عناوين الفصول', Icon: FileText },
       { to: '/dashboard/title-fixer', label: 'إصلاح عناوين الفصول', Icon: ListTree },
+      { to: '/dashboard/links-settings', label: 'إعدادات الروابط', Icon: Link2 },
       { to: '/dashboard/auto-import', label: 'الاستيراد التلقائي (السكرابر)', Icon: DownloadCloud },
       { to: '/dashboard/scraper-keys', label: 'مفاتيح السكرابر', Icon: KeyRound },
       { to: '/dashboard/users', label: 'المستخدمون والأدوار', Icon: Users },

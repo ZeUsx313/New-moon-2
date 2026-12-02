@@ -14,6 +14,12 @@ import toast from 'react-hot-toast';
 import { adminService, AdminUser, ScraperLog } from '../../services/admin';
 import { categoryService } from '../../services/category';
 import { translatorService } from '../../services/translator';
+import {
+  getApiBaseUrl, getScraperBaseUrl, refreshRemoteLinks, saveLinksAdmin,
+  probeBackend, probeScraper, publishLinksToGitHub,
+  hasGhToken, setGhToken,
+} from '../../services/appConfig';
+import type { ProbeResult } from '../../services/appConfig';
 import { inputCls, btnPrimary, btnGhost, Spinner, PageHead, jobStatus } from './shared';
 
 /* ═══════════ المستخدمون والأدوار ═══════════ */
@@ -723,9 +729,10 @@ export function ScraperKeysPage() {
 }
 
 /* ═══════════ الاستيراد التلقائي (واجهة السكرابر) ═══════════ */
-const SCRAPER_URL = 'https://scraper-production-63ee.up.railway.app/scrape';
-const SCHEDULER_URL = 'https://scraper-production-63ee.up.railway.app/scheduler';
 const API_SECRET = 'Zeusndndjddnejdjdjdejekk29393838msmskxcm9239484jdndjdnddjj99292938338zeuslojdnejxxmejj82283849';
+// 🔗 روابط السكرابر ديناميكية — يديرها المشرف من «لوحة التحكم ← إعدادات الروابط»
+const scraperScrapeUrl = () => `${getScraperBaseUrl()}/scrape`;
+const scraperSchedulerUrl = () => `${getScraperBaseUrl()}/scheduler`;
 
 export function AutoImportPage() {
   const [url, setUrl] = useState('');
@@ -748,7 +755,7 @@ export function AutoImportPage() {
 
   const fetchScheduler = useCallback(async () => {
     try {
-      const res = await fetch(`${SCHEDULER_URL}/config`, { headers: { Authorization: API_SECRET } });
+      const res = await fetch(`${scraperSchedulerUrl()}/config`, { headers: { Authorization: API_SECRET } });
       if (res.ok) {
         const data = await res.json();
         setScheduler({ enabled: !!data.enabled, interval: data.intervalMinutes || data.interval || 60 });
@@ -779,7 +786,7 @@ export function AutoImportPage() {
         headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${localStorage.getItem('token') || ''}` },
         body: JSON.stringify({ url: url.trim() }),
       });
-      const res = await fetch(SCRAPER_URL, {
+      const res = await fetch(scraperScrapeUrl(), {
         method: 'POST',
         headers: { Authorization: API_SECRET, 'Content-Type': 'application/json' },
         // 🎯 سحب انتقائي: فصول محددة بدل الرواية كاملة (توفير استهلاك المواقع المحدودة مثل TomatoMTL)
@@ -799,7 +806,7 @@ export function AutoImportPage() {
     const next = { ...scheduler, ...patch };
     setScheduler(next);
     try {
-      await fetch(`${SCHEDULER_URL}/config`, {
+      await fetch(`${scraperSchedulerUrl()}/config`, {
         method: 'POST',
         headers: { Authorization: API_SECRET, 'Content-Type': 'application/json' },
         body: JSON.stringify({ enabled: next.enabled, intervalMinutes: next.interval }),
@@ -816,7 +823,7 @@ export function AutoImportPage() {
     for (const item of watchlist) {
       if (!item.sourceUrl) continue;
       try {
-        const res = await fetch(SCRAPER_URL, {
+        const res = await fetch(scraperScrapeUrl(), {
           method: 'POST',
           headers: { Authorization: API_SECRET, 'Content-Type': 'application/json' },
           body: JSON.stringify({ url: item.sourceUrl }),
@@ -925,7 +932,7 @@ export function AutoImportPage() {
                   onClick={async () => {
                     setBusy(true);
                     try {
-                      await fetch(SCRAPER_URL, { method: 'POST', headers: { Authorization: API_SECRET, 'Content-Type': 'application/json' }, body: JSON.stringify({ url: w.sourceUrl }) });
+                      await fetch(scraperScrapeUrl(), { method: 'POST', headers: { Authorization: API_SECRET, 'Content-Type': 'application/json' }, body: JSON.stringify({ url: w.sourceUrl }) });
                       toast.success(`بدأ فحص «${w.title}»`);
                       fetchLogs();
                     } catch { toast.error('فشل الاتصال'); }
@@ -940,6 +947,155 @@ export function AutoImportPage() {
             </motion.div>
           ))}
         </div>
+      </div>
+    </div>
+  );
+}
+
+/* ═══════════ إعدادات الروابط (المشرف) ═══════════ */
+
+export function LinksSettingsPage() {
+  const [apiBase, setApiBase] = useState(getApiBaseUrl());
+  const [scraperUrl, setScraperUrl] = useState(getScraperBaseUrl());
+  const [remote, setRemote] = useState<{ apiBaseUrl: string; scraperUrl: string; updatedAt?: string | null } | null>(null);
+  const [saving, setSaving] = useState(false);
+  const [testing, setTesting] = useState<'api' | 'scraper' | null>(null);
+  const [probe, setProbe] = useState<{ api?: ProbeResult; scraper?: ProbeResult }>({});
+  const [showAdvanced, setShowAdvanced] = useState(false);
+  const [ghTokenInput, setGhTokenInput] = useState('');
+  const [ghTokenSaved, setGhTokenSaved] = useState(hasGhToken());
+  const [publishing, setPublishing] = useState(false);
+
+  useEffect(() => {
+    refreshRemoteLinks().then(setRemote).catch(() => { /* صامت */ });
+  }, []);
+
+  const save = async () => {
+    setSaving(true);
+    try {
+      await saveLinksAdmin({ apiBaseUrl: apiBase, scraperUrl: scraperUrl });
+      toast.success('حُفظت الروابط في الخادم — انطبقت فوراً هنا، وستصل لكل الزوار تلقائياً');
+      refreshRemoteLinks().then(setRemote).catch(() => { /* صامت */ });
+    } catch (e: any) {
+      toast.error(e?.message || 'فشل الحفظ — تأكد أنك مسجّل دخولك بحساب المشرف وأن الخادم يعمل');
+    } finally { setSaving(false); }
+  };
+
+  const testApi = async () => {
+    setTesting('api');
+    const r = await probeBackend(apiBase);
+    setProbe((p) => ({ ...p, api: r }));
+    setTesting(null);
+  };
+
+  const testScraper = async () => {
+    setTesting('scraper');
+    const r = await probeScraper(scraperUrl, API_SECRET);
+    setProbe((p) => ({ ...p, scraper: r }));
+    setTesting(null);
+  };
+
+  const publish = async () => {
+    if (ghTokenInput.trim()) {
+      setGhToken(ghTokenInput.trim());
+      setGhTokenInput('');
+      setGhTokenSaved(true);
+      toast.success('حُفظ توكن GitHub في هذا المتصفح');
+    }
+    if (!hasGhToken()) { toast.error('الصق توكن GitHub أولاً'); return; }
+    setPublishing(true);
+    try {
+      const msg = await publishLinksToGitHub({ apiBaseUrl: apiBase, scraperUrl: scraperUrl });
+      toast.success(msg, { duration: 8000 });
+    } catch (e: any) {
+      toast.error(e?.message || 'فشل النشر إلى GitHub');
+    } finally { setPublishing(false); }
+  };
+
+  const ProbeLine = ({ r }: { r?: ProbeResult }) => (!r ? null : (
+    <p className={`text-[11px] mt-1.5 ${r.ok ? 'text-green-400' : 'text-red-400'}`}>
+      {r.ok ? '✅' : '❌'} {r.message}
+    </p>
+  ));
+
+  return (
+    <div>
+      <PageHead title="إعدادات الروابط" desc="عدّل رابط الخادم ورابط السكرابر من هنا — بدون كود ولا استعانة بأي شخص">
+        <button onClick={() => refreshRemoteLinks().then(setRemote).catch(() => { /* صامت */ })} className={btnGhost}>
+          <RefreshCcw size={15} /> تحديث
+        </button>
+      </PageHead>
+
+      {/* شرح مختصر */}
+      <div className="bg-white/5 border border-white/10 rounded-2xl p-4 mb-5 text-xs leading-6 text-white/60">
+        <p className="text-white font-bold text-sm mb-1">كيف تعمل الروابط الآن؟</p>
+        <p>🔗 <b className="text-white/80">رابط السكرابر</b>: عند الحفظ يُخزّن في الخادم ويصل لكل الزوار تلقائياً — بدون إعادة نشر.</p>
+        <p>🔗 <b className="text-white/80">رابط الخادم</b>: يُطبق فوراً على متصفحك. ولكي يصل لكل الزوار استخدم «حفظ ونشر للجميع» بالأسفل (يعيد نشر الموقع تلقائياً).</p>
+        {remote && (
+          <p className="mt-1 text-white/40">
+            الإعدادات الحالية في الخادم (MongoDB): <span dir="ltr" className="font-mono text-white/60">{remote.apiBaseUrl}</span> — <span dir="ltr" className="font-mono text-white/60">{remote.scraperUrl}</span>
+            {remote.updatedAt ? ` — آخر تحديث: ${new Date(remote.updatedAt).toLocaleString('ar-EG')}` : ''}
+          </p>
+        )}
+      </div>
+
+      <div className="grid lg:grid-cols-2 gap-5">
+        {/* رابط الخادم */}
+        <div className="bg-white/5 border border-white/10 rounded-2xl p-5">
+          <h3 className="text-white font-bold text-sm mb-3 flex items-center gap-2"><Globe size={15} /> رابط الخادم (API)</h3>
+          <input className={inputCls} dir="ltr" value={apiBase} onChange={(e) => setApiBase(e.target.value)} placeholder="https://my-server.up.railway.app" />
+          <ProbeLine r={probe.api} />
+          <div className="flex flex-wrap gap-3 mt-3">
+            <button onClick={testApi} disabled={testing === 'api'} className={btnGhost}>
+              {testing === 'api' ? <Spinner /> : <Activity size={15} />} اختبار الاتصال
+            </button>
+          </div>
+        </div>
+
+        {/* رابط السكرابر */}
+        <div className="bg-white/5 border border-white/10 rounded-2xl p-5">
+          <h3 className="text-white font-bold text-sm mb-3 flex items-center gap-2"><DownloadCloud size={15} /> رابط السكرابر</h3>
+          <input className={inputCls} dir="ltr" value={scraperUrl} onChange={(e) => setScraperUrl(e.target.value)} placeholder="https://my-scraper.up.railway.app" />
+          <ProbeLine r={probe.scraper} />
+          <div className="flex flex-wrap gap-3 mt-3">
+            <button onClick={testScraper} disabled={testing === 'scraper'} className={btnGhost}>
+              {testing === 'scraper' ? <Spinner /> : <Activity size={15} />} اختبار الاتصال
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <div className="flex flex-wrap gap-3 mt-5">
+        <button onClick={save} disabled={saving} className={btnPrimary}>
+          {saving ? <Spinner /> : <Save size={15} />} حفظ الروابط
+        </button>
+        <button onClick={() => { setApiBase(getApiBaseUrl()); setScraperUrl(getScraperBaseUrl()); }} className={btnGhost}>
+          <RefreshCcw size={15} /> استرجاع الحالي
+        </button>
+      </div>
+
+      {/* القسم المتقدم: النشر للجميع */}
+      <div className="bg-white/5 border border-white/10 rounded-2xl p-5 mt-5">
+        <button onClick={() => setShowAdvanced((v) => !v)} className="flex items-center gap-2 text-white font-bold text-sm w-full text-right">
+          <Globe size={15} /> خيارات متقدمة: حفظ ونشر للجميع (تحديث الموقع تلقائياً)
+          <span className="text-white/40 text-xs">{showAdvanced ? '▲' : '▼'}</span>
+        </button>
+        {showAdvanced && (
+          <div className="mt-4 text-xs leading-6 text-white/60">
+            <p>يحدّث ملف الروابط في مستودع الموقع (<span dir="ltr" className="font-mono">public/app-config.json</span> وهدف <span dir="ltr" className="font-mono">sitemap</span>) عبر GitHub، فيعيد Vercel النشر تلقائياً خلال دقائق — فيصل الرابط الجديد لكل الزوار حتى لو كان الخادم القديم قد حُذف تماماً.</p>
+            <p className="mt-2">🔐 مطلوب مرة واحدة: توكن GitHub نوع <b className="text-white/80">Fine-grained</b> بصلاحية <b className="text-white/80">Contents: Read/Write</b> على مستودع <span dir="ltr" className="font-mono text-white/70">ZeUsx313/New-moon-2</span> فقط. يُخزّن في متصفحك ولا يُرسل لأي خادم غير GitHub.</p>
+            <div className="flex flex-wrap gap-3 mt-3 items-center">
+              <input
+                className={inputCls + ' font-mono text-xs flex-1 min-w-[220px]'} dir="ltr"
+                type="password" placeholder={ghTokenSaved ? '•••••••••••••••• (محفوظ — اتركه فارغاً لاستخدامه)' : 'github_pat_… أو ghp_…'}
+                value={ghTokenInput} onChange={(e) => setGhTokenInput(e.target.value)}
+              />
+              <button onClick={publish} disabled={publishing} className={btnPrimary}>
+                {publishing ? <Spinner /> : <Save size={15} />} حفظ ونشر للجميع
+              </button>
+            </div>
+          </div>
+        )}
       </div>
     </div>
   );

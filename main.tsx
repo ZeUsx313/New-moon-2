@@ -4,6 +4,7 @@ import App from './App';
 import './index.css';
 import { initGoogleAnalytics } from './src/lib/analytics';
 import { installCoverFallback } from './src/lib/coverFallback';
+import { initLinks } from './src/services/appConfig';
 
 // 📊 Google Analytics 4 (اختياري — يعمل فقط عند ضبط VITE_GA_ID)
 initGoogleAnalytics();
@@ -15,5 +16,8 @@ installCoverFallback();
 const container = document.getElementById('root');
 if (container) {
   const root = createRoot(container);
-  root.render(<App />);
+  // 🔗 تحميل روابط الخادم/السكرابر الديناميكية (ملف ثابت سريع + الخادم بالخلفية) قبل الرسم
+  initLinks().finally(() => {
+    root.render(<App />);
+  });
 }
