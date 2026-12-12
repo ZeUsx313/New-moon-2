@@ -24,6 +24,7 @@ import { motion, AnimatePresence } from 'motion/react';
 import { translatorService } from '../../services/translator';
 import AccountProviderControls from '../../components/providers/AccountProviderControls';
 import { isAccountProvider, isChatGPTProvider, isDeepSeekWorkerProvider, pickAccountSettings, validateAccountSettings, type TaskPurpose, type TaskConversation } from '../../lib/translationProviders';
+import { DEFAULT_STUDIO_URL, isStudioProvider, studioUrlForNovel } from '../../lib/studio';
 import {
   inputCls, Spinner, Modal, PageHead,
 } from './shared';
@@ -315,6 +316,17 @@ export function TranslationStartPage() {
   const [rangeInput, setRangeInput] = useState('');
   const [starting, setStarting] = useState(false);
   const [confirm, setConfirm] = useState<{ open: boolean; message: string }>({ open: false, message: '' });
+  const [studioBase, setStudioBase] = useState(DEFAULT_STUDIO_URL);
+
+  // رابط الاستوديو: من مزوّد «استوديو الترجمة» إن وُجد، وإلا الافتراضي.
+  useEffect(() => {
+    translatorService.getSettings()
+      .then((res) => {
+        const studio = (res?.translationProviders || []).find((p: any) => String(p.providerId) === 'translation_studio');
+        if (studio?.baseUrl) setStudioBase(studio.baseUrl);
+      })
+      .catch(() => { /* الافتراضي كافٍ */ });
+  }, []);
 
   // جلب الفصول — نفس نداء التطبيق /api/novels/:id/chapters-list?limit=10000
   const fetchChapters = async (novelId: string) => {
@@ -533,6 +545,18 @@ export function TranslationStartPage() {
               >
                 {starting ? <Spinner /> : <Play size={17} />}
                 ابدأ
+              </button>
+
+              <button
+                onClick={() => {
+                  const nums = selectionMode === 'manual' ? [...selectedChapters].sort((a, b) => a - b) : [];
+                  const from = nums.length ? nums[0] : undefined;
+                  const to = nums.length ? nums[nums.length - 1] : undefined;
+                  window.open(studioUrlForNovel(studioBase, selectedNovel._id, from, to), '_blank', 'noopener');
+                }}
+                className="mt-2 w-full flex items-center justify-center gap-2 rounded-xl border border-white/15 bg-black/25 hover:bg-black/40 py-3 text-white/85 hover:text-white text-xs font-extrabold transition-colors"
+              >
+                <Globe size={16} /> ترجمة عبر استوديو الترجمة
               </button>
             </Glass>
           ) : (
@@ -1018,6 +1042,7 @@ const PROVIDER_TEMPLATES = [
   { type: 'qwen', title: 'Qwen', subtitle: 'نموذج + تفكير + بحث، بدون POW', Icon: Sparkles },
   { type: 'gemini_web', title: 'Gemini Web', subtitle: 'كوكيز Google + محادثات حسب المهمة + مرفقات + فحص اكتمال الفقرات', Icon: Globe },
   { type: 'custom', title: 'مزوّد مخصص (OpenAI متوافق)', subtitle: 'Base URL + مفاتيح + جلب النماذج تلقائياً من الرابط', Icon: Wrench },
+  { type: 'studio', title: 'استوديو الترجمة (C)', subtitle: 'مزوّد خارجي: يفتح الاستوديو ويكتب الترجمة مكان الفصل الأصلي تلقائياً', Icon: Globe },
 ];
 
 // 🔥 خوادم POW — Railway/Ngrok القديمة ماتت (404) والوكيل الجديد هو العامل الوحيد (تم التحقق حياً)
@@ -1122,6 +1147,10 @@ export function TranslationSettingsPage() {
     }
     if (type === 'qwen') {
       return { ...base, name: 'Qwen', models: [{ modelId: 'qwen3.8-max', modelName: 'Qwen 3.8 Max' }], selectedModel: 'qwen3.8-max', thinkingEnabled: true, searchEnabled: true };
+    }
+    if (type === 'studio') {
+      return { ...base, providerId: 'translation_studio', name: 'استوديو الترجمة', baseUrl: DEFAULT_STUDIO_URL,
+        models: [{ modelId: 'studio', modelName: 'Translation Studio' }], selectedModel: 'studio' };
     }
     if (type === 'gemini_web') {
       return { ...base, name: 'Gemini Web', models: [{ modelId: 'gemini-web', modelName: 'Gemini Adaptive' }], selectedModel: 'gemini-web', geminiParagraphMode: true, geminiAccountIndex: 1, allowGuestFallback: false, translationChunkChars: 2400, taskConversations: {} };
@@ -1433,7 +1462,9 @@ export function TranslationSettingsPage() {
                 className="flex-1 min-w-0 text-right"
               >
                 <p className="text-white font-extrabold text-sm truncate">{provider.name}</p>
-                <p className="text-white/35 text-[11px] mt-0.5 truncate">النموذج: {provider.selectedModel || 'غير محدد'}</p>
+                <p className="text-white/35 text-[11px] mt-0.5 truncate">
+                  {isStudioProvider(provider) ? 'مزوّد خارجي — Chrome حقيقي + فحص جودة' : `النموذج: ${provider.selectedModel || 'غير محدد'}`}
+                </p>
               </button>
               <div className="flex items-center gap-1.5 shrink-0">
                 <button onClick={() => moveProvider(index, -1)} disabled={index === 0} className="p-1 text-white/70 hover:text-white disabled:opacity-25" aria-label="أعلى">
@@ -1460,7 +1491,7 @@ export function TranslationSettingsPage() {
                   <input className={inputCls} value={provider.name} onChange={(e) => updateProviderField(provider.providerId, 'name', e.target.value)} placeholder="مثل: مزودي الخاص، OpenRouter" />
                 </>}
 
-                {!isChatTemplate && (
+                {!isChatTemplate && !isStudioProvider(provider) && (
                   <>
                     <label className={miniLabel}>Base URL (رابط المزوّد المتوافق مع OpenAI)</label>
                     <input className={inputCls} dir="ltr" value={provider.baseUrl} onChange={(e) => updateProviderField(provider.providerId, 'baseUrl', e.target.value)} placeholder="https://api.openai.com/v1" />
@@ -1603,6 +1634,30 @@ export function TranslationSettingsPage() {
                   onChange={(e) => updateProviderKeys(provider.providerId, e.target.value)}
                 />
 
+                {isStudioProvider(provider) && (
+                  <div className="mt-3 bg-white/[0.03] border border-white/10 rounded-xl p-3.5">
+                    <p className="text-white font-bold text-xs">استوديو الترجمة الخارجي</p>
+                    <p className={hintSmall}>
+                      يعمل على Chrome حقيقي ويقرأ نصوص الفصول الأصلية من هذا الموقع، ثم يكتب الترجمة العربية مكانها
+                      مباشرة (Firestore + المرآة + بيانات الفصل). لا يحتاج مفاتيح API.
+                    </p>
+                    <label className={miniLabel}>رابط الاستوديو</label>
+                    <input
+                      className={inputCls}
+                      dir="ltr"
+                      value={provider.baseUrl}
+                      onChange={(e) => updateProviderField(provider.providerId, 'baseUrl', e.target.value)}
+                      placeholder={DEFAULT_STUDIO_URL}
+                    />
+                    <button
+                      onClick={() => window.open(provider.baseUrl || DEFAULT_STUDIO_URL, '_blank', 'noopener')}
+                      className="mt-3 w-full inline-flex items-center justify-center gap-2 rounded-xl border border-white/20 bg-white/[0.07] hover:bg-white/[0.14] py-2.5 text-white text-xs font-extrabold transition-colors"
+                    >
+                      <Globe size={16} /> فتح استوديو الترجمة
+                    </button>
+                  </div>
+                )}
+
                 {isAccountProvider(provider) && (
                   <AccountProviderControls provider={provider}
                     onChange={(field, value) => updateProviderField(provider.providerId, field, value)}
@@ -1613,7 +1668,7 @@ export function TranslationSettingsPage() {
                     }))} />
                 )}
 
-                {!isAccountProvider(provider) && <>
+                {!isAccountProvider(provider) && !isStudioProvider(provider) && <>
                 {/* النماذج */}
                 <div className="flex items-center justify-between mt-3">
                   <span className="text-white/70 text-xs font-bold">النماذج</span>
